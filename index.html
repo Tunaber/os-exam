@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#174a44">
+  <title>ОС · Сдать и понять</title>
+  <link rel="stylesheet" href="style.css?v=20261226-3">
+  <script defer src="data.js?v=20261226-3"></script>
+  <script defer src="glossary.js?v=20261226-3"></script>
+  <script defer src="lessons.js?v=20261226-3"></script>
+  <script defer src="trainer.js?v=20261226-3"></script>
+  <script defer src="learning.js?v=20261226-3"></script>
+  <script defer src="app.js?v=20261226-3"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#today"><span class="brand-mark">ос<span>_</span></span><span>Сдать и понять<small>Твой маршрут к экзамену</small></span></a>
+    <div class="sidebar-label">ПОДГОТОВКА</div>
+    <nav aria-label="Разделы">
+      <a href="#today" data-view="today"><span>◷</span> Сегодня</a>
+      <a href="#theory" data-view="theory"><span>▤</span> Учить вопросы <b id="theory-count">118</b></a>
+      <a href="#knowledge" data-view="knowledge"><span>✓</span> Проверка знаний</a>
+      <a href="#practice" data-view="practice"><span>⌘</span> Практика на C <b>5</b></a>
+      <a href="#trainer" data-view="trainer"><span>▸</span> Писать код самому</a>
+      <a href="#labs" data-view="labs"><span>◇</span> Несданные лабы</a>
+      <a href="#exam" data-view="exam"><span>⚑</span> Пробный билет</a>
+      <a href="#guide" data-view="guide"><span>↗</span> Как готовиться</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="local-label"><i></i> Работает без интернета</div>
+      <p>Прогресс — в этом браузере.<br>Иногда сохраняй резервную копию.</p>
+      <button class="text-button" id="export">↓ Сохранить прогресс</button>
+      <button class="text-button" data-import>↑ Загрузить прогресс</button><input id="import" type="file" accept="application/json,.json" hidden>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar"><span id="breadcrumb">Твой учебный план</span><button id="settings-button" class="quiet">⚙ Даты и нагрузка</button></header>
+    <div id="app"></div>
+    <footer>По твоим материалам · Ответы — учебный конспект, не официальный ключ. Практика проверяется на Linux; подробности — в разделе «Как готовиться».</footer>
+  </main>
+  <dialog id="settings">
+    <form id="settings-form">
+      <div class="section-heading"><h2>Настроим маршрут</h2><button type="button" class="quiet" data-close="settings" aria-label="Закрыть">✕</button></div>
+      <label>Начало подготовки<input name="start" type="date" required></label>
+      <label>Дата экзамена<input name="exam" type="date" required></label>
+      <label>Минут в день<input name="minutes" type="number" min="30" max="600" step="10" required></label>
+      <label>Объём теории<select name="scope"><option value="basic">Уровни 1–2 · уровень 3 не трогаем</option><option value="all">Все уровни · полный список</option></select></label>
+      <label>Порядок новых вопросов<select name="order"><option value="blocks">По порядку: блок 0 → 1 → 2 → …, затем дополнения к лабам</option><option value="labs">Сначала темы несданных лаб 4, 5, 9, 10, 11</option></select></label>
+      <p class="muted">В сокращённом плане остаются вопросы без уровня (блок 0 и FUSE) и дополнительные карточки к несданным лабам. Практика не сокращается. Старый прогресс уровня 3 сохраняется, но не учитывается.</p>
+      <p class="muted">По умолчанию экзамен — 13 января 2027. Последние 3 дня — закрепление. Расчёт времени приблизительный: он не заменяет проверку знаний.</p>
+      <button class="primary" type="submit">Сохранить</button>
+    </form>
+  </dialog>
+  <dialog id="session" class="session-dialog"><div id="session-content"></div></dialog>
+  <dialog id="learning" class="session-dialog" aria-label="Изучение вопросов"><div id="learning-content"></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="term-tooltip" role="tooltip" hidden></div>
+</body>
+</html>
