@@ -166,16 +166,72 @@ function renderLessonPanel() {
   const {steps,progress,step}=currentLesson();
   return `<section class="panel lesson-panel"><div class="section-heading"><div><span class="badge">С НУЛЯ · ШАГ ${progress.step+1} ИЗ ${steps.length}</span><h2 style="margin-top:12px">${esc(step.title)}</h2></div><button class="quiet" data-lesson-action="restart">С первого шага</button></div><div class="progress"><i style="width:${100*(progress.step+(progress.passed?1:0))/steps.length}%"></i></div><p>${esc(step.why)}</p><ol class="explain-list">${step.explain.map(text=>`<li>${esc(text)}</li>`).join('')}</ol>${progress.phase==='read'?`<div class="answer-label">РАЗБЕРИ ТОЛЬКО ЭТОТ МАЛЕНЬКИЙ БЛОК</div><pre class="command">${esc(step.block)}</pre><button class="primary" data-lesson-action="write">Понял — скрыть пример и написать самому ↓</button>`:`<div class="recall-prompt"><b>Теперь напиши этот кусочек в редакторе ниже вместо TODO.</b><p>Остальная программа уже дана. После написания нажми «Собрать и запустить». Если застрял — можно снова открыть пример.</p></div><button class="outline small" data-lesson-action="read">Ещё раз разобрать пример</button>`}<div class="lesson-next"><span id="lesson-result" role="status">${progress.finished?'✓ Разбор закончен. Можно повторить шаги или перейти к следующему режиму.':progress.passed?'✓ Маленький тест шага пройден. Объясни своими словами, что ты написал.':'Не спеши: здесь учим один кусочек, а не всю программу сразу.'}</span><button class="secondary" data-lesson-action="next" ${!progress.passed||progress.finished?'disabled':''}>${progress.step===steps.length-1?'Закончить разбор ✓':'Понял этот кусок → следующий шаг'}</button></div><p class="muted" style="font-size:11px;margin:12px 0 0">Совпадение вывода проверяет только маленький пример, не любые варианты решения. Не нужно дословно зубрить проверки ошибок — сначала пойми действие.</p></section>`;
 }
-function checkLessonResult(result) {
-  const {step}=currentLesson(),r=result.run;
-  return !!r&&!r.timedOut&&r.exitCode===0&&(!step.expected||r.stdout.includes(step.expected))&&(!step.report||(result.report||'').includes(step.report));
+// Сравниваем значения, а не оформление printf. Имена помогают отличить сумму
+// от максимума; без имён числа принимаются в порядке показанного примера.
+function compareTrainingOutput(actual,expected) {
+  actual=String(actual||'');expected=String(expected||'');
+  const pass={ok:true,message:'Результат верный.'};if(!expected)return pass;
+  const aliases={сумма:'sum',максимум:'max',минимум:'min',значение:'value',счётчик:'counter',счетчик:'counter',приоритет:'priority',итого:'total'};
+  const parse=text=>{
+    const fields=[];
+    const rest=text.replace(/(^|[^\p{L}\p{N}_])([\p{L}_][\p{L}\p{N}_]*)\s*[:=]\s*([+-]?\d+)(?![\p{L}\p{N}_]|[.,]\d)/gu,(match,before,key,value)=>{
+      key=key.toLowerCase();fields.push({key:aliases[key]||key,value:Number(value)});return before;
+    });
+    return {fields,rest};
+  };
+  const words=text=>(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu)||[]).join(' ');
+  const containsWords=(text,target)=>(' '+words(text)+' ').includes(' '+words(target)+' ');
+  // В гистограмме важна связь «байт → частота», но не порядок строк.
+  if(/\bbyte\s*[:=]/i.test(expected)) {
+    const rows=text=>[...text.matchAll(/\bbyte\s*[:=]\s*(?:0x)?([\da-f]{1,2})(?![\da-z_])\s*[,;|\s]+count\s*[:=]\s*([+-]?\d+)(?![\p{L}\p{N}_]|[.,]\d)/giu)].map(m=>[parseInt(m[1],16),Number(m[2])]);
+    const wanted=rows(expected),got=rows(actual),wantedMap=new Map(wanted),gotMap=new Map(got);
+    if(!wanted.length||gotMap.size!==got.length)return {ok:false,message:'Не удалось однозначно прочитать гистограмму. Выведи для каждого байта его частоту, например byte=41 count=3.'};
+    for(const [byte,count] of wanted)if(gotMap.get(byte)!==count)return {ok:false,message:`Для byte=${byte.toString(16).toUpperCase().padStart(2,'0')} ожидается count=${count}, получено ${gotMap.has(byte)?gotMap.get(byte):'нет значения'}.`};
+    if(got.some(([byte,count])=>!wantedMap.has(byte)&&count!==0))return {ok:false,message:'В гистограмме есть ненулевые частоты лишних байтов.'};
+    const total=parse(expected).fields.find(f=>f.key==='total');
+    return total?compareTrainingOutput(actual,`total=${total.value}`):pass;
+  }
+  const wanted=parse(expected),got=parse(actual);
+  if(wanted.fields.length) {
+    if(!got.fields.length&&!words(wanted.rest)&&/^\s*[+-]?\d+(?:[\s,;|]+[+-]?\d+)*\s*$/.test(actual)) {
+      const values=actual.match(/[+-]?\d+/g).map(Number);
+      return values.length===wanted.fields.length&&values.every((v,i)=>v===wanted.fields[i].value)?pass:{ok:false,message:`Ожидаются числа ${wanted.fields.map(f=>f.value).join(', ')} в таком порядке; получено ${values.join(', ')}.`};
+    }
+    for(const key of new Set(wanted.fields.map(f=>f.key))) {
+      const values=wanted.fields.filter(f=>f.key===key).map(f=>f.value),found=got.fields.filter(f=>f.key===key).map(f=>f.value);
+      if(!found.length)return {ok:false,message:`Не найден результат ${key}. Ожидается ${key}=${values.join(', ')}. Можно использовать = или :, любые пробелы и переносы строк.`};
+      const matches=values.length===1?found.every(v=>v===values[0]):found.length===values.length&&found.every((v,i)=>v===values[i]);
+      if(!matches)return {ok:false,message:`Для ${key} ожидается ${values.join(', ')}, получено ${found.join(', ')}.${values.length>1?' Здесь порядок результатов важен.':''}`};
+    }
+    if(words(wanted.rest)&&!containsWords(got.rest,wanted.rest))return {ok:false,message:`Числа совпали, но не найдены сообщения в нужном порядке: ${words(wanted.rest)}.`};
+    return pass;
+  }
+  return containsWords(actual,expected)?pass:{ok:false,message:`Ожидается вывод «${expected.replace(/\s+/g,' ').trim()}», получено «${actual.replace(/\s+/g,' ').trim().slice(0,200)||'пусто'}».`};
 }
+function trainingExecutionError(result) {
+  if(result.compilation?.timedOut)return 'Сборка превысила лимит времени.';
+  if(result.compilation&&result.compilation.exitCode!==0)return 'Сначала исправь ошибку компиляции: программа ещё не запускалась.';
+  if(!result.run)return 'Для проверки результата нажми «Собрать и запустить», а не только «Собрать».';
+  if(result.run.timedOut)return 'Программа не завершилась за отведённое время.';
+  if(result.run.exitCode!==0)return `Программа завершилась с ошибкой (код ${result.run.exitCode}).`;
+  if(result.run.truncated)return 'Вывод слишком длинный и обрезан. Сократи лишнюю печать и запусти ещё раз.';
+  return '';
+}
+function lessonResultFeedback(result) {
+  const error=trainingExecutionError(result);if(error)return {ok:false,message:error};
+  const {step}=currentLesson();
+  const output=compareTrainingOutput(result.run.stdout,step.expected);if(!output.ok)return output;
+  const report=compareTrainingOutput(result.report,step.report);
+  return report.ok?report:{ok:false,message:'В report.txt: '+report.message};
+}
+function checkLessonResult(result) {return lessonResultFeedback(result).ok;}
 function recordLessonResult(result,code) {
   if(trainingMode!=='steps')return;
-  const progress=lessonProgress();progress.passed=checkLessonResult(result)&&code===$('#code-editor')?.value;
+  const feedback=lessonResultFeedback(result),sameCode=code===$('#code-editor')?.value;
+  const progress=lessonProgress();progress.passed=feedback.ok&&sameCode;
   save();
   const text=$('#lesson-result'),next=$('[data-lesson-action="next"]');
-  if(text)text.textContent=progress.passed?'✓ Маленький тест пройден. Можешь объяснить этот кусок? Тогда переходи дальше.':'Пока не совпало. Посмотри первую ошибку или снова открой объяснение.';
+  if(text)text.textContent=!sameCode?'Код изменился во время запуска — проверь текущую версию ещё раз.':progress.passed?'✓ Ответ верный — шаг засчитан. Можешь объяснить этот кусок? Тогда переходи дальше.':feedback.message;
   if(next)next.disabled=!progress.passed||progress.finished;
 }
 document.addEventListener('click',e=>{

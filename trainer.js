@@ -84,6 +84,7 @@ function renderTrainer() {
     <div class="tabs-row" style="margin-top:20px">${D.practice.map((x,i)=>`<button class="outline ${x.id===p.id?'active':''}" data-training-task="${x.id}">${i+1}. ${esc(x.title)}</button>`).join('')}</div>
     <section class="panel"><div class="section-heading" style="margin-top:0"><h2>${esc(p.title)}</h2><button class="quiet" data-open-practice="${p.id}">Обычный разбор →</button></div><div class="tabs-row">${Object.entries(TRAINING_MODES).map(([v,t])=>`<button class="outline ${v===trainingMode?'active':''}" data-training-mode="${v}">${t}</button>`).join('')}</div><p>${esc(trainingMode==='steps'?'Начни с первого маленького шага ниже. Полное экзаменационное условие будем собирать постепенно.':trainingMode==='variant'?task.variant:p.task)}</p><p class="muted" style="font-size:12px">${trainingMode==='steps'?'Если пока путаешься в C, начни с первой задачи: там разбираются main, переменные, массив, цикл и указатель.':esc(task.focus)+' '+(trainingMode==='memory'?'Библиотеки оставлены, остальное напиши сам.':'Обвязка уже дана, ищи TODO: допиши алгоритм и запускай.')}</p><div class="pattern">${trainingMode==='steps'?'Результат текущего маленького шага':'Ожидается'}: ${esc(expected)}</div></section>
     ${trainingMode==='steps'?renderLessonPanel():''}
+    <p class="muted" style="font-size:12px">Засчитываем правильные значения, а не точное оформление вывода. Пробелы, переносы строк, знаки <code>=</code> или <code>:</code> и порядок именованных результатов могут отличаться. Без подписей выводи числа в порядке примера. Для очереди сообщений порядок по-прежнему важен.</p>
     <div id="runner-status" class="runner-status" role="status">Проверяю локальный компилятор…</div>
     <div class="trainer-workspace"><section class="editor-panel"><div class="code-toolbar"><span>main.c <span class="editor-saved">· черновик сохраняется</span></span><div><button data-training-action="reset">Начать заново</button> <button data-training-action="download">Скачать main.c</button></div></div><div class="editor-body"><pre id="code-lines" aria-hidden="true"></pre><textarea id="code-editor" aria-label="Редактор кода main.c" maxlength="65536" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${esc(currentTrainingCode())}</textarea></div><div class="editor-footer">Tab — 4 пробела · Ctrl+Enter — собрать и запустить · Esc, затем Tab — выйти из редактора</div></section>
     <section class="terminal-panel"><div class="terminal-heading"><span>Терминал · Linux / gcc</span><button class="quiet" data-training-action="clear">Очистить</button></div><pre id="trainer-terminal" role="log" aria-label="Вывод компилятора и программы">${esc(trainerOutput||'Здесь появятся реальные ошибки gcc и вывод программы.\nНапиши код, затем нажми «Собрать и запустить».')}</pre><form id="terminal-form"><span aria-hidden="true">$</span><input id="terminal-command" aria-label="Команда учебного терминала" placeholder="gcc main.c -o main -pthread -lrt" autocomplete="off"><button type="submit" class="secondary small">↵</button></form><p class="terminal-note">Учебные команды: gcc main.c -o main -pthread -lrt, ./main, cat report.txt, clear, help. Это не полный bash.</p></section></div>
@@ -180,20 +181,20 @@ function setupTrainer() {
   const tick=()=>{const el=$('#trainer-clock');if(!el)return;const seconds=Math.floor((Date.now()-trainerStart)/1000);el.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');};
   tick();trainerClock=setInterval(tick,1000);
 }
-function checkTrainingResult(result) {
-  if(trainingMode==='steps')return checkLessonResult(result);
-  const variant=trainingMode==='variant',run=result.run;
-  if(!run||run.timedOut||run.exitCode!==0)return false;
-  const text=run.stdout;
-  if(selectedTraining==='shared')return text.includes(variant?'sum=-55 max=-1':'sum=55 max=10');
-  if(selectedTraining==='condition')return (result.report||'').includes(variant?'min=-8 max=5 sum=0':'min=2 max=9 sum=22');
-  if(selectedTraining==='udp')return text.includes(variant?'sum=7':'sum=30');
-  if(selectedTraining==='queue') {
-    const expected=variant?'5,2,2':'3,2,1';
-    return [...text.matchAll(/priority=(\d+)/g)].map(m=>m[1]).join(',')===expected&&(!variant||/C priority=5[\s\S]*A priority=2[\s\S]*B priority=2/.test(text));
+function trainingResultFeedback(result) {
+  if(trainingMode==='steps')return lessonResultFeedback(result);
+  const error=trainingExecutionError(result);if(error)return {ok:false,message:error};
+  const variant=trainingMode==='variant',text=result.run.stdout;
+  if(selectedTraining==='shared')return compareTrainingOutput(text,variant?'sum=-55 max=-1':'sum=55 max=10');
+  if(selectedTraining==='condition') {
+    const feedback=compareTrainingOutput(result.report,variant?'min=-8 max=5 sum=0':'min=2 max=9 sum=22');
+    return feedback.ok?feedback:{ok:false,message:'В report.txt: '+feedback.message};
   }
-  return text.includes('total=6') && text.includes('byte=41 count=3') && text.includes('byte=FF count=2') && text.includes('byte=00 count=1');
+  if(selectedTraining==='udp')return compareTrainingOutput(text,variant?'sum=7':'sum=30');
+  if(selectedTraining==='queue')return compareTrainingOutput(text,variant?'C priority=5 A priority=2 B priority=2':'priority=3 priority=2 priority=1');
+  return compareTrainingOutput(text,'total=6; byte=41 count=3; byte=FF count=2; byte=00 count=1');
 }
+function checkTrainingResult(result) {return trainingResultFeedback(result).ok;}
 async function runTraining(action) {
   if(trainerBusy){toast('Предыдущий запуск ещё выполняется');return;}
   storeDraft();save();
@@ -204,7 +205,7 @@ async function runTraining(action) {
   terminalWrite('\n── '+D.practice.find(p=>p.id===taskAtStart).title+' · '+(action==='compile'?'Сборка':'Сборка и запуск')+' ──');
   try {
     const result=await requestRunner(action,{code,args,stdin});
-    if(trainingMode==='steps'&&action==='run')recordLessonResult(result,code);
+    if(taskAtStart===selectedTraining&&modeAtStart===trainingMode&&trainingMode==='steps'&&action==='run')recordLessonResult(result,code);
     const c=result.compilation;terminalWrite('$ '+result.command);
     if(c.stdout)terminalWrite(c.stdout.trimEnd());if(c.stderr)terminalWrite(c.stderr.trimEnd());
     if(c.timedOut){terminalWrite('Сборка превысила лимит 15 секунд.');return;}
@@ -217,7 +218,10 @@ async function runTraining(action) {
     if(r.truncated)terminalWrite('Вывод сокращён до 64 КиБ на поток.');
     if(r.timedOut){terminalWrite('Остановлено после 5 секунд. Проверь: есть ли sem_post, сообщения в очереди, изменение ready и условие выхода из цикла?');return;}
     terminalWrite('Код завершения: '+r.exitCode);
-    if(taskAtStart===selectedTraining&&modeAtStart===trainingMode)terminalWrite(checkTrainingResult(result)?(trainingMode==='steps'?'✓ Маленький тест шага пройден. Объясни этот кусок своими словами, затем нажми «Следующий шаг».':'✓ Маленький тест пройден. Теперь объясни код и попробуй без шаблона. Это не доказательство корректности на всех данных.'):'Учебный результат пока не совпал. Сравни вывод с ожидаемым (в том числе формат sum/min/max). Если непонятно — снова открой объяснение шага.');
+    if(taskAtStart===selectedTraining&&modeAtStart===trainingMode) {
+      const feedback=trainingResultFeedback(result);
+      terminalWrite(code!==$('#code-editor')?.value?'Код изменился во время запуска — результат относится к прошлой версии. Запусти текущий код ещё раз.':feedback.ok?(trainingMode==='steps'?'✓ Ответ верный — шаг засчитан. Пробелы и переносы строк не влияют на оценку. Объясни этот кусок своими словами и переходи к следующему шагу.':'✓ Результат верный — маленький тест пройден. Оформление вывода может отличаться. Теперь объясни решение и попробуй другой пример; один тест не доказывает корректность на всех данных.'):'Пока не засчитано: '+feedback.message);
+    }
   } catch(error) {showRunnerUnavailable(error.message);terminalWrite('Программа не запускалась: '+error.message+'\n'+runnerInstructionsText());}
   finally {trainerBusy=false;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"]').forEach(b=>b.disabled=false);}
 }
