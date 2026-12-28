@@ -113,19 +113,46 @@ function terminalWrite(text) {
   trainerOutput=(trainerOutput+(trainerOutput?'\n':'')+text).slice(-100000);
   const terminal=$('#trainer-terminal');if(terminal){terminal.textContent=trainerOutput;terminal.scrollTop=terminal.scrollHeight;}
 }
+function runnerHostError() {
+  if(location.hostname.endsWith('.github.io'))return 'На GitHub Pages нет компилятора C: здесь можно учиться и писать код, но нельзя собрать или запустить программу.';
+  if(location.protocol==='file:')return 'Файл открыт напрямую. Для компиляции нужен локальный учебный сервер, а не просто index.html.';
+  return '';
+}
+function runnerInstructionsText() {
+  return 'Для запуска на компьютере открой терминал в папке os-exam и выполни python server.py (Windows) или python3 server.py (Linux). Оставь терминал открытым. Затем на этом же компьютере открой http://127.0.0.1:8074/#trainer. На телефоне этот адрес не ведёт на твой компьютер. Пока можно редактировать и сохранять код без запуска.';
+}
+function showRunnerUnavailable(reason) {
+  const node=$('#runner-status');if(!node)return;
+  node.className='runner-status unavailable';
+  node.innerHTML=`<strong>${esc(reason)}</strong><p>Для запуска <b>на компьютере</b> открой терминал в папке <code>os-exam</code> и выполни <code>python server.py</code> (Windows) или <code>python3 server.py</code> (Linux). Оставь терминал открытым, затем <a href="http://127.0.0.1:8074/#trainer">открой локальный тренажёр на этом же компьютере</a>.</p><p>На телефоне адрес <code>127.0.0.1</code> не ведёт на твой компьютер. Здесь можно читать объяснения, редактировать и сохранять код без запуска. Для переноса черновиков между сайтом и локальной версией используй экспорт и импорт прогресса.</p>`;
+}
+async function requestRunner(action,payload) {
+  const hostError=runnerHostError();if(hostError)throw Error(hostError);
+  let response;
+  try {
+    response=await fetch('/api/'+action,{...(action==='health'?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),signal:AbortSignal.timeout(35000)});
+  } catch(error) {
+    if(error.name==='TimeoutError'||error.name==='AbortError')throw Error('Локальный сервер не ответил за 35 секунд. Проверь, что Linux/WSL запускается, и повтори попытку.');
+    throw Error('Нет связи с локальным сервером компилятора. Возможно, терминал с python server.py закрыт.');
+  }
+  if(!/\bapplication\/json\b/i.test(response.headers.get('Content-Type')||''))throw Error('Этот сервер вернул веб-страницу вместо ответа компилятора. Нужен python server.py, а не статический сервер.');
+  let result;
+  try {result=await response.json();}
+  catch {throw Error('Ответ сервера компилятора повреждён. Проверь локальный сервер и повтори попытку.');}
+  if(!result||typeof result!=='object'||typeof result.ok!=='boolean')throw Error('Этот сервер не поддерживает учебный компилятор. Открой сайт через python server.py.');
+  if(!response.ok||!result.ok)throw Error(result.error||`Сервер компилятора не выполнил запрос (HTTP ${response.status}).`);
+  if(action==='health'?typeof result.compiler!=='string':!result.compilation||typeof result.compilation.exitCode!=='number')throw Error('Сервер вернул неполный ответ компилятора. Проверь, что запущен актуальный python server.py.');
+  return result;
+}
 async function checkRunner() {
   const node=$('#runner-status');if(!node)return;
-  let reason='';
   try {
-    if(location.protocol==='file:')throw Error('Нужен учебный сервер');
-    const response=await fetch('/api/health');const info=await response.json();
-    if(!info.ok){reason=info.error||'Компилятор не ответил';throw Error(reason);}
+    const info=await requestRunner('health');
     if(!node.isConnected)return;
     node.className='runner-status ready';node.textContent=`● Подключён настоящий Linux · ${info.compiler}`;
   } catch(error) {
     if(!node.isConnected)return;
-    node.className='runner-status unavailable';node.innerHTML='Для настоящего запуска открой терминал в папке os-exam и выполни <code>python server.py</code> (Windows) или <code>python3 server.py</code> (Linux). Затем <a href="http://127.0.0.1:8074/#trainer">открой тренажёр на порту 8074</a>. Пока можно писать и сохранять код без запуска.';
-    if(reason)node.append(document.createTextNode(' Причина: '+reason));
+    showRunnerUnavailable(error.message);
   }
 }
 function setupTrainer() {
@@ -176,9 +203,7 @@ async function runTraining(action) {
   trainerBusy=true;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"]').forEach(b=>b.disabled=true);
   terminalWrite('\n── '+D.practice.find(p=>p.id===taskAtStart).title+' · '+(action==='compile'?'Сборка':'Сборка и запуск')+' ──');
   try {
-    const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,args,stdin}),signal:AbortSignal.timeout(35000)});
-    const result=await response.json();
-    if(!result.ok)throw Error(result.error||'Не удалось выполнить запрос');
+    const result=await requestRunner(action,{code,args,stdin});
     if(trainingMode==='steps'&&action==='run')recordLessonResult(result,code);
     const c=result.compilation;terminalWrite('$ '+result.command);
     if(c.stdout)terminalWrite(c.stdout.trimEnd());if(c.stderr)terminalWrite(c.stderr.trimEnd());
@@ -193,7 +218,7 @@ async function runTraining(action) {
     if(r.timedOut){terminalWrite('Остановлено после 5 секунд. Проверь: есть ли sem_post, сообщения в очереди, изменение ready и условие выхода из цикла?');return;}
     terminalWrite('Код завершения: '+r.exitCode);
     if(taskAtStart===selectedTraining&&modeAtStart===trainingMode)terminalWrite(checkTrainingResult(result)?(trainingMode==='steps'?'✓ Маленький тест шага пройден. Объясни этот кусок своими словами, затем нажми «Следующий шаг».':'✓ Маленький тест пройден. Теперь объясни код и попробуй без шаблона. Это не доказательство корректности на всех данных.'):'Учебный результат пока не совпал. Сравни вывод с ожидаемым (в том числе формат sum/min/max). Если непонятно — снова открой объяснение шага.');
-  } catch(error) {terminalWrite('Не удалось запустить: '+error.message+'\nПроверь, что открыт сайт через python server.py на http://127.0.0.1:8074, а не обычный HTML или старый статический сервер.');}
+  } catch(error) {showRunnerUnavailable(error.message);terminalWrite('Программа не запускалась: '+error.message+'\n'+runnerInstructionsText());}
   finally {trainerBusy=false;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"]').forEach(b=>b.disabled=false);}
 }
 document.addEventListener('click',e=>{
