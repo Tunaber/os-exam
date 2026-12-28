@@ -79,17 +79,19 @@ function trainingArguments() {
 function renderTrainer() {
   const p=D.practice.find(p=>p.id===selectedTraining),task=TRAINING_TASKS[p.id];
   const expected=trainingMode==='steps'?(currentLesson().step.report?'report.txt: '+currentLesson().step.report:currentLesson().step.expected):trainingMode==='variant'?task.variantExpected:task.expected;
-  return heading('НЕ НУЖНО УМЕТЬ ПИСАТЬ С НУЛЯ ПРЯМО СЕЙЧАС','Учимся маленькими кусочками.','В первом режиме разбираем один небольшой блок, скрываем пример и пишем только этот блок в уже подготовленную программу. Сначала простые строки C, потом процессы и потоки. Целый файл по памяти — гораздо позже.')+`
+  return heading('ПОНЯТЬ → ПРЕДСКАЗАТЬ → НАПИСАТЬ → ПРОВЕРИТЬ','Учимся придумывать код.','Сначала прочитай выделенное условие и составь план. Разбери непонятные строки и функции, напиши свой вариант и проверь его. Восстанавливать точный текст образца не требуется.')+`
     <div class="trainer-intro panel"><div><span class="badge">ПРАКТИКА — ГЛАВНЫЙ ПРИОРИТЕТ</span><p style="margin:9px 0 0">Не зубри все строки сразу. Запомни порядок: <b>ресурсы → участники → вычисление → синхронизация → ожидание → вывод</b>. Проверки ошибок — обвязка, основную схему тренируем отдельно.</p></div><div class="trainer-time"><span id="trainer-clock">00:00</span><small>время подхода</small></div></div>
     <div class="tabs-row" style="margin-top:20px">${D.practice.map((x,i)=>`<button class="outline ${x.id===p.id?'active':''}" data-training-task="${x.id}">${i+1}. ${esc(x.title)}</button>`).join('')}</div>
     <section class="panel"><div class="section-heading" style="margin-top:0"><h2>${esc(p.title)}</h2><button class="quiet" data-open-practice="${p.id}">Обычный разбор →</button></div><div class="tabs-row">${Object.entries(TRAINING_MODES).map(([v,t])=>`<button class="outline ${v===trainingMode?'active':''}" data-training-mode="${v}">${t}</button>`).join('')}</div><p>${esc(trainingMode==='steps'?'Начни с первого маленького шага ниже. Полное экзаменационное условие будем собирать постепенно.':trainingMode==='variant'?task.variant:p.task)}</p><p class="muted" style="font-size:12px">${trainingMode==='steps'?'Если пока путаешься в C, начни с первой задачи: там разбираются main, переменные, массив, цикл и указатель.':esc(task.focus)+' '+(trainingMode==='memory'?'Библиотеки оставлены, остальное напиши сам.':'Обвязка уже дана, ищи TODO: допиши алгоритм и запускай.')}</p><div class="pattern">${trainingMode==='steps'?'Результат текущего маленького шага':'Ожидается'}: ${esc(expected)}</div></section>
     ${trainingMode==='steps'?renderLessonPanel():''}
+    ${trainingMode!=='steps'?`<section class="coding-assignment"><div class="coach-label">✎ ТВОЯ ЗАДАЧА</div><h3>${esc(trainingMode==='variant'?task.variant:p.task)}</h3><p><b>Где писать:</b> ${trainingMode==='memory'?'собери решение в main.c, начиная с плана действий.':'дополни TODO в main.c; остальная обвязка уже дана.'}</p><p><b>Что получить:</b> <code>${esc(expected)}</code></p><button class="secondary small" data-coach-editor>↓ Перейти к решению</button></section>`:''}
     <p class="muted" style="font-size:12px">Засчитываем правильные значения, а не точное оформление вывода. Пробелы, переносы строк, знаки <code>=</code> или <code>:</code> и порядок именованных результатов могут отличаться. Без подписей выводи числа в порядке примера. Для очереди сообщений порядок по-прежнему важен.</p>
     <div id="runner-status" class="runner-status" role="status">Проверяю локальный компилятор…</div>
-    <div class="trainer-workspace"><section class="editor-panel"><div class="code-toolbar"><span>main.c <span class="editor-saved">· черновик сохраняется</span></span><div><button data-training-action="reset">Начать заново</button> <button data-training-action="download">Скачать main.c</button></div></div><div class="editor-body"><pre id="code-lines" aria-hidden="true"></pre><textarea id="code-editor" aria-label="Редактор кода main.c" maxlength="65536" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${esc(currentTrainingCode())}</textarea></div><div class="editor-footer">Tab — 4 пробела · Ctrl+Enter — собрать и запустить · Esc, затем Tab — выйти из редактора</div></section>
+    <div class="trainer-workspace"><section class="editor-panel"><div class="code-toolbar"><span>main.c <span class="editor-saved">· черновик сохраняется</span></span><div><button data-training-action="reset">Начать заново</button> <button data-training-action="download">Скачать main.c</button></div></div><div class="editor-body"><pre id="code-lines" aria-hidden="true"></pre><textarea id="code-editor" aria-label="Редактор кода main.c" maxlength="65536" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${esc(currentTrainingCode())}</textarea></div><div class="editor-footer"><button class="small" data-code-explain>Объяснить строку курсора ↓</button><br>Tab — 4 пробела · Ctrl+Enter — собрать и запустить · Esc, затем Tab — выйти из редактора</div></section>
     <section class="terminal-panel"><div class="terminal-heading"><span>Терминал · Linux / gcc</span><button class="quiet" data-training-action="clear">Очистить</button></div><pre id="trainer-terminal" role="log" aria-label="Вывод компилятора и программы">${esc(trainerOutput||'Здесь появятся реальные ошибки gcc и вывод программы.\nНапиши код, затем нажми «Собрать и запустить».')}</pre><form id="terminal-form"><span aria-hidden="true">$</span><input id="terminal-command" aria-label="Команда учебного терминала" placeholder="gcc main.c -o main -pthread -lrt" autocomplete="off"><button type="submit" class="secondary small">↵</button></form><p class="terminal-note">Учебные команды: gcc main.c -o main -pthread -lrt, ./main, cat report.txt, clear, help. Это не полный bash.</p></section></div>
     <div class="panel runner-controls"><label>Аргументы после ./main<input id="program-args" value="${esc(trainingArguments())}" placeholder="Например: input.bin 4"></label><label>Ввод для программы (stdin)<textarea id="program-stdin" rows="2" placeholder="Если программа использует scanf / fgets"></textarea></label><div class="actions"><button class="primary" data-training-action="run" ${trainerBusy?'disabled':''}>▶ Собрать и запустить</button><button class="outline" data-training-action="compile" ${trainerBusy?'disabled':''}>Только собрать</button><span class="muted" style="font-size:11px">На запуск — до 5 секунд. Временная папка создаётся заново.</span></div><p class="muted" style="font-size:11px;margin:12px 0 0">В папке запуска уже есть input.bin: байты 0, 255, 255, 65, 65, 65; и input.txt со строкой Hello. Файл report.txt показывается после выполнения. Каждый запуск пересобирает текущий main.c.</p></div>
-    <div class="trainer-help"><section class="panel"><h3>Застрял? Подсказка, а не готовый ответ</h3><button class="secondary small" data-training-action="hint">${trainingHint?'Следующая подсказка':'Открыть первую подсказку'}</button><div id="training-hints">${trainingHintsHTML(p,task)}</div></section><section class="panel"><h3>Как засчитать этот подход</h3>${trainingMode==='steps'?'<ol class="explain-list"><li>Разобрал, что делает маленький блок.</li><li>Скрыл пример и написал этот кусочек сам.</li><li>Запустил и можешь объяснить результат.</li><li>Переходи к следующему шагу. Целый файл по памяти пока не нужен.</li></ol>':`<ol class="explain-list"><li>Результат совпал с маленьким тестом.</li><li>Можешь объяснить, кто читает и кто пишет данные.</li><li>Знаешь, почему программа не зависает и чем ждёт результат.</li><li>Когда уверенно дописываешь шаблон, попробуй режим «По памяти», затем другое условие.</li></ol><details class="qa"><summary>Показать эталон только после своей попытки</summary><p class="muted">Эталон для исходного условия. Не засчитывай переписанный код как самостоятельное решение.</p><pre class="command">${esc(p.code)}</pre></details>`}</section></div>
+    ${editorCoachHTML()}
+    <div class="trainer-help"><section class="panel"><h3>Застрял? Подсказка, а не готовый ответ</h3><button class="secondary small" data-training-action="hint">${trainingHint?'Следующая подсказка':'Открыть первую подсказку'}</button><div id="training-hints">${trainingHintsHTML(p,task)}</div></section><section class="panel"><h3>Как засчитать этот подход</h3>${trainingMode==='steps'?'<ol class="explain-list"><li>Понял условие и смог описать план словами.</li><li>Написал свой вариант, пользуясь справкой по функциям.</li><li>Предсказал результат и проверил запуском.</li><li>Объяснил, что изменится на других данных.</li></ol>':`<ol class="explain-list"><li>Результат совпал с маленьким тестом.</li><li>Можешь объяснить, кто читает и кто пишет данные.</li><li>Знаешь, почему программа не зависает и чем ждёт результат.</li><li>Когда уверенно дописываешь шаблон, попробуй режим «По памяти», затем другое условие.</li></ol>${codeWalkHTML(p.code,'Разобрать эталон исходного условия после своей попытки')}`}</section></div>
     <p class="muted" style="font-size:11px;margin-top:20px">Код выполняется локально с твоими правами в Linux/WSL, это не изолированная среда. Запускай только свой учебный код. Для компиляции нужен запущенный python server.py (Windows) или python3 server.py (Linux). Черновики входят в экспорт прогресса.</p>`;
 }
 function trainingHintsHTML(p,task) {
@@ -108,7 +110,7 @@ function storeDraft() {
     if(progress.drafts[progress.step]!==editor.value){progress.passed=false;progress.finished=false;const next=$('[data-lesson-action="next"]');if(next)next.disabled=true;const label=$('#lesson-result');if(label)label.textContent='Код изменился — собери и проверь этот шаг ещё раз.';}
     progress.drafts[progress.step]=editor.value;
   } else (state.drafts ||= {})[trainingKey()]=editor.value;
-  clearTimeout(draftTimer);draftTimer=setTimeout(save,300);updateCodeLines();
+  clearTimeout(draftTimer);draftTimer=setTimeout(save,300);updateCodeLines();updateEditorExplanation();
 }
 function terminalWrite(text) {
   trainerOutput=(trainerOutput+(trainerOutput?'\n':'')+text).slice(-100000);
@@ -157,10 +159,11 @@ async function checkRunner() {
   }
 }
 function setupTrainer() {
-  updateCodeLines();checkRunner();
+  updateCodeLines();updateEditorExplanation();checkRunner();
   const editor=$('#code-editor');
   let releaseTab=false;
   editor.addEventListener('input',storeDraft);
+  for(const event of ['click','keyup','select'])editor.addEventListener(event,updateEditorExplanation);
   editor.addEventListener('scroll',()=>$('#code-lines').scrollTop=editor.scrollTop);
   editor.addEventListener('keydown',e=>{
     if(e.key==='Escape'){releaseTab=true;return;}
@@ -200,11 +203,12 @@ async function runTraining(action) {
   storeDraft();save();
   const code=$('#code-editor').value,args=$('#program-args').value,stdin=$('#program-stdin').value;
   const taskAtStart=selectedTraining,modeAtStart=trainingMode;
-  if(action==='run')trainerReport='';
-  trainerBusy=true;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"]').forEach(b=>b.disabled=true);
-  terminalWrite('\n── '+D.practice.find(p=>p.id===taskAtStart).title+' · '+(action==='compile'?'Сборка':'Сборка и запуск')+' ──');
+  const experiment=action==='experiment';
+  if(action==='run'||experiment)trainerReport='';
+  trainerBusy=true;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"],[data-training-action="experiment"]').forEach(b=>b.disabled=true);
+  terminalWrite('\n── '+D.practice.find(p=>p.id===taskAtStart).title+' · '+(experiment?'Опыт без оценки':action==='compile'?'Сборка':'Сборка и запуск')+' ──');
   try {
-    const result=await requestRunner(action,{code,args,stdin});
+    const result=await requestRunner(experiment?'run':action,{code,args,stdin});
     if(taskAtStart===selectedTraining&&modeAtStart===trainingMode&&trainingMode==='steps'&&action==='run')recordLessonResult(result,code);
     const c=result.compilation;terminalWrite('$ '+result.command);
     if(c.stdout)terminalWrite(c.stdout.trimEnd());if(c.stderr)terminalWrite(c.stderr.trimEnd());
@@ -218,12 +222,13 @@ async function runTraining(action) {
     if(r.truncated)terminalWrite('Вывод сокращён до 64 КиБ на поток.');
     if(r.timedOut){terminalWrite('Остановлено после 5 секунд. Проверь: есть ли sem_post, сообщения в очереди, изменение ready и условие выхода из цикла?');return;}
     terminalWrite('Код завершения: '+r.exitCode);
+    if(experiment){terminalWrite('Опыт завершён без оценки: с исходным ответом не сравниваем, шаг не засчитываем. Сравни вывод со своим предсказанием; для зачёта верни исходное условие и проверь обычным запуском.');return;}
     if(taskAtStart===selectedTraining&&modeAtStart===trainingMode) {
       const feedback=trainingResultFeedback(result);
       terminalWrite(code!==$('#code-editor')?.value?'Код изменился во время запуска — результат относится к прошлой версии. Запусти текущий код ещё раз.':feedback.ok?(trainingMode==='steps'?'✓ Ответ верный — шаг засчитан. Пробелы и переносы строк не влияют на оценку. Объясни этот кусок своими словами и переходи к следующему шагу.':'✓ Результат верный — маленький тест пройден. Оформление вывода может отличаться. Теперь объясни решение и попробуй другой пример; один тест не доказывает корректность на всех данных.'):'Пока не засчитано: '+feedback.message);
     }
   } catch(error) {showRunnerUnavailable(error.message);terminalWrite('Программа не запускалась: '+error.message+'\n'+runnerInstructionsText());}
-  finally {trainerBusy=false;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"]').forEach(b=>b.disabled=false);}
+  finally {trainerBusy=false;document.querySelectorAll('[data-training-action="run"],[data-training-action="compile"],[data-training-action="experiment"]').forEach(b=>b.disabled=false);}
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -235,7 +240,7 @@ document.addEventListener('click',e=>{
     trainingHint=0;trainerStart=Date.now();render();return;
   }
   const action=b.dataset.trainingAction;if(!action)return;
-  if(action==='run'||action==='compile'){runTraining(action);return;}
+  if(action==='run'||action==='compile'||action==='experiment'){runTraining(action);return;}
   if(action==='download'){download('main.c',$('#code-editor').value);return;}
   if(action==='clear'){trainerOutput='';$('#trainer-terminal').textContent='';return;}
   if(action==='reset'){
